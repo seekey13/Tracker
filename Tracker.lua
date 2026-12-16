@@ -1,7 +1,8 @@
 --[[
 Tracker
 Goblin dailies, Palalumin quests, the Aether Traveler's week, AMAN
-training regimes, and Magian trials.
+training regimes, and Magian trials. An AMAN page picked on one box can be
+picked on the others.
 Copyright (c) 2026 Seekey
 https://github.com/seekey13/Tracker
 
@@ -21,6 +22,7 @@ local dailies = require('lib.dailies')
 local regime = require('lib.regime')
 local trials = require('lib.trials')
 local packets = require('lib.packets')
+local mirror = require('lib.mirror')
 local parse = require('lib.daily_parse')
 local ui = require('lib.ui')
 
@@ -42,6 +44,12 @@ local defaults = T{
     enemies = T{},
     target_level_range = nil,
     training_area_zone = nil,
+    mirror = T{
+        enabled = false,
+        role = 'leader',
+        strict = true,
+        only = '',
+    },
     -- No trials key: settings merge would hand every older file this same
     -- table, and one character's trials would reach the next. trials.bind
     -- gives each character its own.
@@ -138,6 +146,7 @@ local function adopt(saved)
     dailies.bind(saved)
     trials.bind(saved)
     local restored = regime.bind(saved)
+    mirror.bind(saved)
     dailies.roll_day()
     if restored then
         ui.open()
@@ -205,7 +214,9 @@ local function help()
     printf('  /tracker trial       Print Magian trial progress')
     printf('  /tracker trial <number> <total>  Set a trial\'s total objectives')
     printf('  /tracker trial clear [number]    Drop one trial, or every trial')
-    printf('Hold Shift to drag. The frame fades until the mouse is over the window. The cog scales it. The x closes it.')
+    printf('  /tracker mirror      Pick one box\'s AMAN page on every box: /tracker mirror help')
+    printf('Hold Shift to drag. The frame fades until the mouse is over the window.')
+    printf('The cog opens scale and Mirror. The x closes it.')
     printf('/at, /goldilox and /dailies still work.')
 end
 
@@ -285,6 +296,8 @@ local function on_command(args)
         dailies.report()
     elseif sub == 'trial' or sub == 'trials' then
         trial_command(args)
+    elseif sub == 'mirror' then
+        mirror.command(args)
     else
         help()
     end
@@ -302,11 +315,15 @@ ashita.events.register('text_in', 'tracker_text_in', function(e)
     dailies.on_text(e)
     local stripped = plain(e.message)
     regime.on_text(e.message, stripped)
+    if regime.is_tome_prompt(e.message) then
+        mirror.on_tome_text()
+    end
     trials.on_text(stripped)
 end)
 
 ashita.events.register('packet_in', 'tracker_packet_in', function(e)
     packets.handle_incoming_packet(e)
+    mirror.on_packet_in(e)
 end)
 
 ashita.events.register('packet_out', 'tracker_packet_out', function(e)
@@ -315,6 +332,7 @@ ashita.events.register('packet_out', 'tracker_packet_out', function(e)
         dailies.on_trade(e.data)
         trials.on_trade(e.data)
     end
+    mirror.on_packet_out(e)
 end)
 
 ashita.events.register('command', 'tracker_command', function(e)
@@ -332,6 +350,7 @@ ashita.events.register('d3d_present', 'tracker_present', function()
     ui.render()
     dailies.trade_update()
     trials.update()
+    mirror.tick()
 end)
 
 ashita.events.register('key', 'tracker_key', function(e)
@@ -341,6 +360,7 @@ ashita.events.register('key', 'tracker_key', function(e)
 end)
 
 ashita.events.register('unload', 'tracker_unload', function()
+    mirror.unload()
     settings.save()
 end)
 
